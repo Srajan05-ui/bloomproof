@@ -144,3 +144,6 @@ summary{cursor:pointer;font-weight:600}
 @keyframes headline-enter{from{transform:translateY(12px)}to{transform:none}}
 .agent-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
 .agent-progress>div{background:var(--sage);padding:.65rem .7rem;overflow-wrap:anywhere;font-size:.85rem}
+
+.task-actions{justify-content:flex-end;gap:0}
+.whatsapp-reminder{text-decoration:underline;text-underline-offset:3px;text-align:right}

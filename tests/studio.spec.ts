@@ -56,7 +56,15 @@ test("event form, Gemini fallback, calendar task CRUD and event editing", async 
   await calendar.getByLabel("Task time").fill("15:00");
   await calendar.getByRole("button", { name: "Save task" }).click();
   await expect(studio.getByRole("checkbox", { name: /Check projector/ })).toBeVisible();
+  const reminder = calendar.getByRole("link", { name: "Share reminder on WhatsApp" });
+  await expect(reminder).toHaveAttribute("target", "_blank");
+  const url = new URL((await reminder.getAttribute("href"))!);
+  expect(url.origin).toBe("https://wa.me");
+  expect(url.searchParams.get("text")).toBe(
+    "Bloomproof task reminder\nEvent: Design Meetup\nTask: Check projector\nDue: Saturday, April 17, 2027 at 15:00",
+  );
   await calendar.getByRole("checkbox", { name: /Check projector/ }).check();
+  await expect(reminder).toHaveCount(0);
   await expect(studio.getByRole("checkbox", { name: /Check projector/ })).toBeChecked();
   await calendar.getByRole("button", { name: "Edit", exact: true }).click();
   await calendar.getByLabel("Task title").fill("Check microphone");

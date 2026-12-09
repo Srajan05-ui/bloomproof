@@ -91,7 +91,16 @@ export default function Calendar({ events, active, change, open }: {
           ...event, final: false,
           tasks: event.tasks.map(item => item.id === task.id ? { ...item, done: !item.done } : item),
         })}/><span>{task.title}<small>{event.brief.name}{task.time && " · " + task.time}</small></span></label>
-        <button className="quiet" onClick={() => { edit({ event, task }); add(false); setError(""); }}>Edit</button>
+        <div className="row task-actions">
+          {!task.done && <a className="quiet whatsapp-reminder" target="_blank" rel="noopener noreferrer"
+            href={"https://wa.me/?text=" + encodeURIComponent([
+              "Bloomproof task reminder",
+              "Event: " + event.brief.name,
+              "Task: " + task.title,
+              "Due: " + dateLabel + (task.time ? " at " + task.time : ""),
+            ].join("\n"))}>Share reminder on WhatsApp</a>}
+          <button className="quiet" onClick={() => { edit({ event, task }); add(false); setError(""); }}>Edit</button>
+        </div>
       </div>)}
       {!entries.length && !scheduled.length && <p className="muted">Nothing scheduled for this date.</p>}
       {!editing && !adding && active && <button className="btn secondary" onClick={() => add(true)}>+ Add task</button>}
