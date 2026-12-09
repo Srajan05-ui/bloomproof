@@ -17,7 +17,7 @@ For a production build, run `npm run build` followed by `npm start`.
 
 ## Gemini
 
-Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY`. The default model is `gemini-2.5-flash`. Restart the server after updating the environment. The key stays on the server. Choosing **Generate with Gemini** sends the brief to Google and streams progress from Mastermind, Workhorse, and Devil’s Advocate. The server checks the draft and allows one revision pass before reviewing the result again in code.
+Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY`. The default model is `gemini-2.5-flash`. Restart the server after updating the environment. The key stays on the server. Choosing **Generate with AI** sends the brief to Google and streams progress from Mastermind, Workhorse, and Devil’s Advocate. The server checks the draft and allows one revision pass before reviewing the result again in code.
 
 Keep a keyed instance private or add authentication and request quotas before public deployment. The bundled demo and local generator work without a key.
 

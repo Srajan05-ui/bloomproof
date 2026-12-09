@@ -113,7 +113,7 @@ export default function Studio() {
       tasks: [...event.tasks, ...toTasks(event.brief, draft).filter(task => !existingNames.has(task.title.toLowerCase().trim()))],
     });
     reset(version => version + 1);
-    setStatus(source === "Gemini" ? "Gemini review and validation complete." : "Local plan generated and saved.");
+    setStatus(source === "Gemini" ? "AI review and validation complete." : "Local plan generated and saved.");
   }
 
   async function generate(event: Event, live: boolean) {
@@ -124,7 +124,7 @@ export default function Studio() {
       return;
     }
     setRunning(true);
-    setStatus("Connecting to Gemini…");
+    setStatus("Starting the AI workflow…");
     const notes: Event["findings"] = [];
     try {
       const response = await fetch("/api/plan", {
@@ -133,7 +133,7 @@ export default function Studio() {
       });
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.error ?? "Gemini could not start.");
+        throw new Error(data.error ?? "AI generation could not start.");
       }
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
@@ -155,12 +155,12 @@ export default function Studio() {
           if (update.draft) draft = draftSchema.parse(update.draft);
         }
       }
-      if (!draft) throw new Error("Gemini returned an incomplete plan.");
+      if (!draft) throw new Error("AI generation returned an incomplete plan.");
       finish(event, draft, "Gemini", notes);
       setFindings([]);
     } catch (problem) {
       setStatus("");
-      setError(problem instanceof Error ? problem.message : "Gemini could not complete the request.");
+      setError(problem instanceof Error ? problem.message : "AI generation could not complete the request.");
     } finally {
       setRunning(false);
     }
@@ -223,7 +223,7 @@ export default function Studio() {
             {deletePending && <div role="alert" className="findings"><p>Delete this event, its plan, and its tasks from this browser?</p>
               <div className="row"><button className="btn" onClick={() => { persist(events.filter(event => event.id !== active.id)); open(); }}>Delete permanently</button><button className="quiet" onClick={() => setDeletePending(false)}>Keep event</button></div>
             </div>}
-            <div className="row"><button className="btn" onClick={() => generate(active, true)}>Generate with Gemini</button><button className="btn secondary" onClick={() => generate(active, false)}>Generate local plan</button></div>
+            <div className="row"><button className="btn" onClick={() => generate(active, true)}>Generate with AI</button><button className="btn secondary" onClick={() => generate(active, false)}>Generate local plan</button></div>
             <div className="agent-progress" aria-live="polite">
               {agentNames.map(agent => {
                 const complete = (running || error ? findings : active.findings).some(finding => finding.agent === agent);
@@ -239,7 +239,7 @@ export default function Studio() {
               </details>)}
             </div>
             {active.draft && <a className="textlink" href="#break-it">Stress-test this plan with Break It</a>}
-            <small>Gemini sends the event brief to Google for generation. Local plans use built-in rules.</small>
+            <small>AI generation sends the event brief to Google. Local plans use built-in rules.</small>
           </div>}
           {active?.draft && !editing && <PlanView key={active.id + "-" + formVersion} event={{ ...active, draft: active.draft }} change={change}/>}
         </fieldset>

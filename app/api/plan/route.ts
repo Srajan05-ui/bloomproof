@@ -30,23 +30,23 @@ function explainError(error: unknown) {
   const raw = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
   const status = typeof raw === "number" ? raw : undefined;
   const message = error instanceof Error ? error.message : "";
-  if (status === 429) return { code: "quota", message: "Gemini is rate-limited or out of quota. Wait and retry, or generate a local plan." };
+  if (status === 429) return { code: "quota", message: "AI generation is temporarily rate-limited. Wait and retry, or generate a local plan." };
   if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid/i.test(message)) {
-    return { code: "credentials", message: "Gemini rejected the configured key or its permissions. Check the server key in Vercel, or generate a local plan." };
+    return { code: "credentials", message: "AI generation is unavailable because the server credentials were rejected. You can still generate a local plan." };
   }
-  if (status === 404) return { code: "model", message: "The configured Gemini model is unavailable. Check GEMINI_MODEL in Vercel, or generate a local plan." };
-  if (status === 400) return { code: "request", message: "Gemini rejected the planning request. Check the deployment logs, or generate a local plan." };
+  if (status === 404) return { code: "model", message: "The configured AI model is unavailable. You can still generate a local plan." };
+  if (status === 400) return { code: "request", message: "The AI service rejected the planning request. Try again or generate a local plan." };
   if (error instanceof z.ZodError || error instanceof SyntaxError) {
-    return { code: "response", message: "Gemini returned an incomplete or invalid plan. Retry or generate a local plan." };
+    return { code: "response", message: "AI generation returned an incomplete or invalid plan. Retry or generate a local plan." };
   }
-  return { code: status ?? "provider", message: "Gemini could not complete the plan. Retry or generate a local plan." };
+  return { code: status ?? "provider", message: "AI generation could not complete the plan. Retry or generate a local plan." };
 }
 
 export async function POST(request: Request) {
   const parsed = briefSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Complete the event brief first." }, { status: 400 });
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) return Response.json({ error: "Gemini is not configured. You can generate a local plan or load the sample." }, { status: 503 });
+  if (!key) return Response.json({ error: "AI generation is not configured. You can generate a local plan or load the sample." }, { status: 503 });
   const brief = parsed.data;
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 20000 } });

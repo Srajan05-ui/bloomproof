@@ -41,8 +41,8 @@ test("event form, Gemini fallback, calendar task CRUD and event editing", async 
   await studio.getByLabel("Budget", { exact: true }).fill("80000");
   await studio.getByLabel("Venue", { exact: true }).fill("Palm Hall");
   await studio.getByRole("button", { name: "Create event" }).click();
-  await studio.getByRole("button", { name: "Generate with Gemini" }).click();
-  await expect(studio.getByRole("alert")).toHaveText(/Gemini is not configured/);
+  await studio.getByRole("button", { name: "Generate with AI" }).click();
+  await expect(studio.getByRole("alert")).toHaveText(/AI generation is not configured/);
   await studio.getByRole("button", { name: "Generate local plan" }).click();
   await expect(studio.getByRole("heading", { name: "Run of show" })).toBeVisible();
   const calendar = page.locator("#calendar");

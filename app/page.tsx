@@ -33,7 +33,7 @@ export default function Home() {
           <p>Tasks appear on the calendar as you plan. When details change, Break It shows what moves and what needs attention.</p></div>
       </div></section>
       <section className="shell section workflow" id="workflow">
-        <div className="section-head"><p className="eyebrow">Gemini-assisted workflow</p><h2>Three perspectives.<br/><em>One plan.</em></h2></div>
+        <div className="section-head"><p className="eyebrow">AI-assisted workflow</p><h2>Three perspectives.<br/><em>One plan.</em></h2></div>
         <div className="agents">{agents.map(([, name, description]) => <article key={name}><h3>{name}</h3><p>{description}</p></article>)}</div>
       </section>
       <Studio/>
