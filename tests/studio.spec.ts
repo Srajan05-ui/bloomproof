@@ -31,7 +31,7 @@ test("sample stress tests, validation, finalization and reopening", async ({ pag
   expect(scriptErrors).toEqual([]);
 });
 
-test("event form, Gemini fallback, calendar task CRUD and event editing", async ({ page }) => {
+test("event form, AI fallback, calendar task CRUD and event editing", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const studio = page.locator("#studio");

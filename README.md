@@ -15,9 +15,11 @@ Open http://localhost:3000. Choose **Load sample event** for a demo with no API 
 
 For a production build, run `npm run build` followed by `npm start`.
 
-## Gemini
+## Hosted AI generation
 
-Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY`. The default model is `gemini-2.5-flash`. Restart the server after updating the environment. The key stays on the server. Choosing **Generate with AI** sends the brief to Google and streams progress from Mastermind, Workhorse, and Devil’s Advocate. The server checks the draft and allows one revision pass before reviewing the result again in code.
+Copy `.env.example` to `.env.local` for local development. In Vercel, set `OPENROUTER_API_KEY` and `GROQ_API_KEY` as server-side Production environment variables, then redeploy. Either key works by itself. When both are set, the planner tries OpenRouter first and switches to Groq if OpenRouter fails. It continues with the working provider for the rest of that plan. Both model IDs default to `openai/gpt-oss-20b` and can be overridden with `OPENROUTER_MODEL` and `GROQ_MODEL`. OpenRouter's default model can use account credits.
+
+If neither key is set, the app still supports a configured `GEMINI_API_KEY`. Choosing **Generate with AI** sends the brief to the configured provider and streams progress from Mastermind, Workhorse, and Devil’s Advocate. The server validates each response and allows one revision pass.
 
 Keep a keyed instance private or add authentication and request quotas before public deployment. The bundled demo and local generator work without a key.
 
@@ -43,4 +45,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Set `CHROMIUM_PATH` to use an installed Chromium. The browser suite expects an instance without a Gemini key so it can verify the fallback.
+Set `CHROMIUM_PATH` to use an installed Chromium. The browser suite expects an instance without configured AI keys so it can verify the fallback.

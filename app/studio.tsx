@@ -113,7 +113,7 @@ export default function Studio() {
       tasks: [...event.tasks, ...toTasks(event.brief, draft).filter(task => !existingNames.has(task.title.toLowerCase().trim()))],
     });
     reset(version => version + 1);
-    setStatus(source === "Gemini" ? "AI review and validation complete." : "Local plan generated and saved.");
+    setStatus(source === "AI" ? "AI review and validation complete." : "Local plan generated and saved.");
   }
 
   async function generate(event: Event, live: boolean) {
@@ -156,7 +156,7 @@ export default function Studio() {
         }
       }
       if (!draft) throw new Error("AI generation returned an incomplete plan.");
-      finish(event, draft, "Gemini", notes);
+      finish(event, draft, "AI", notes);
       setFindings([]);
     } catch (problem) {
       setStatus("");
@@ -239,7 +239,7 @@ export default function Studio() {
               </details>)}
             </div>
             {active.draft && <a className="textlink" href="#break-it">Stress-test this plan with Break It</a>}
-            <small>AI generation sends the event brief to Google. Local plans use built-in rules.</small>
+            <small>AI generation sends the event brief to the configured AI provider. Local plans use built-in rules.</small>
           </div>}
           {active?.draft && !editing && <PlanView key={active.id + "-" + formVersion} event={{ ...active, draft: active.draft }} change={change}/>}
         </fieldset>

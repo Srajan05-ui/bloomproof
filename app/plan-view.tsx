@@ -67,7 +67,7 @@ export default function PlanView({ event, change }: { event: Event & { draft: Dr
 
   return <div className="plan">
     <div className="plan-header row spread">
-      <div><p className="eyebrow">{event.source === "Gemini" ? "AI-assisted" : event.source === "Sample" ? "Sample plan" : "Local plan"}</p><h3>{brief.name}</h3></div>
+      <div><p className="eyebrow">{event.source === "AI" || event.source === "Gemini" ? "AI-assisted" : event.source === "Sample" ? "Sample plan" : "Local plan"}</p><h3>{brief.name}</h3></div>
       {event.final ? <span className="pill finalized">✓ Finalized</span> : <button className="btn" disabled={event.stale || Boolean(checks.issues.length)} onClick={() => change({ ...event, final: true })}>Finalize plan</button>}
     </div>
     {event.stale && <p className="error">The event brief changed. Generate a new plan before finalizing.</p>}
