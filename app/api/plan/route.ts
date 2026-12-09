@@ -16,6 +16,8 @@ const agentDraftSchema = draftSchema.extend({
   })).min(1).max(20),
 });
 
+const revisionSchema = agentDraftSchema.partial();
+
 function agentDraft(draft: Draft) {
   return { ...draft, budget: draft.budget.map(({ title, cents }) => ({ title, amount: cents / 100 })) };
 }
@@ -117,7 +119,13 @@ export async function POST(request: Request) {
             stage = "Workhorse revision";
             const before = draft;
             send({ status: "Workhorse is revising and rechecking the draft…" });
-            draft = validatedDraft(await ask(draftRole + " Revise the prior draft using the review and code validation.", { brief, draft: agentDraft(draft), checks, review }, agentDraftSchema));
+            const previous = agentDraft(draft);
+            const updates = await ask(
+              "Workhorse: apply only actionable changes from the review and code checks. Return a JSON object containing only the top-level plan sections that changed. For each changed section return its complete replacement array. Keep budget amounts in the currency units of brief.budget. Return an empty object if no actionable change is possible.",
+              { brief, draft: previous, checks, review },
+              revisionSchema,
+            );
+            draft = validatedDraft({ ...previous, ...updates });
             const changed = (["schedule", "budget", "tasks", "assumptions"] as const).filter(
               section => JSON.stringify(before[section]) !== JSON.stringify(draft[section]),
             );
