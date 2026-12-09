@@ -14,8 +14,9 @@ Built for **PromptWars × Syntax Squad — The Agent Trio (AI Event Planner)**.
 
 1. Open the studio and select **Load sample event** to open *The Garden Table*, an 80-guest outdoor dinner with a ₹1,60,000 budget.
 2. Select **Generate with AI** to watch the agents map the work, draft the plan, and review it. Or use the sample plan or **Generate local plan** to explore without any API keys.
-3. Open **Break It** and select **Guests up 25%**. Compare the original 80-guest plan with the 100-guest scenario, including the catering estimate and venue capacity warning.
-4. Open the **Calendar**, select a date with an unfinished task, and choose **Share reminder on WhatsApp**. WhatsApp opens with the reminder filled in and lets you choose who receives it.
+3. Check **Plan Health** and the cost labels in **Budget estimates**. Open **Break It** and choose **Guests up 25%** to compare the sample’s 80-guest plan with the 100-guest scenario.
+4. To try **Cut-to-fit budget tiers**, edit a budget line until the total exceeds the event limit. Select **Compare budget tiers** and choose the option you want the agents to plan.
+5. Select **Generate vendor briefs** in the studio to preview three quote requests. To share a task reminder instead, open the **Calendar**, select a date with an unfinished task, and choose **Share reminder on WhatsApp**.
 
 ## How the agents work
 
@@ -25,22 +26,11 @@ Built for **PromptWars × Syntax Squad — The Agent Trio (AI Event Planner)**.
 | **Workhorse** | Produces the schedule, budget breakdown, checklist, and assumptions. |
 | **Devil’s Advocate** | Reviews the draft and the code’s validation results, flags practical risks, and can request a targeted revision. |
 
-```mermaid
-flowchart LR
-    A["Event brief"] --> B["Mastermind"]
-    B --> C["Workhorse"]
-    C --> D["Budget, capacity and schedule checks"]
-    D --> E["Devil’s Advocate"]
-    E -->|Review complete| H["Saved plan"]
-    E -->|Change requested| F["Workhorse revises once"]
-    F -->|One objection| J["Mastermind rules"]
-    J --> G["Run checks again"]
-    F -->|No objection| G
-    G --> H
-    H --> I["Break It, calendar and WhatsApp"]
-```
+**Event brief → Mastermind → Workhorse → Code checks → Devil’s Advocate → Saved plan**
 
-Workhorse can raise one objection to Devil’s Advocate’s requested change. Mastermind’s final ruling is shown beside the objection in the studio. The budget, capacity, and schedule checks remain binding.
+1. The studio shows each agent’s findings as they arrive. Code checks the draft for overspending, schedule overlaps, and stated venue capacity before Devil’s Advocate reviews it.
+2. If Devil’s Advocate requests a change, Workhorse can make one revision or raise one objection. When there is an objection, the studio shows Mastermind’s final ruling beside it.
+3. Bloomproof reruns the checks after a revision. The saved plan feeds Break It, the calendar, and vendor briefs.
 
 The server validates the agents’ structured responses with Zod. It uses integer minor units for budget calculations and checks for scheduling overlaps and attendance above the stated venue capacity. If Workhorse cannot produce a usable draft, the studio labels the local fallback and sends it for AI review. If review or revision fails, the draft stays available and **Retry AI review** resumes from it.
 
@@ -60,11 +50,15 @@ Compare the original plan against rain, a 20% budget cut, or a 25% increase in g
 
 ### Cut-to-fit budget tiers
 
-When a draft exceeds the spending limit, select **Compare budget tiers**. Mastermind summarizes **Minimum viable**, **Balanced**, and **Stretch**, with estimated totals, trade-offs, and any remaining shortfall. Picking one runs the agents for that scope and validates the result against the original budget.
+When a draft exceeds the spending limit, select **Compare budget tiers**. Mastermind summarizes **Minimum viable**, **Balanced**, and **Stretch**, with estimated totals, trade-offs, and any remaining shortfall. Picking one runs the agents for that scope and validates the result against the original budget. If the AI comparison is unavailable, the studio labels the local estimates and shows cuts only for identifiable optional budget lines.
 
 ### Plan Health, cost sources, and vendor briefs
 
-The studio shows Budget, Timeline, Capacity, Risk readiness, and Resilience. Break It recalculates these measures for the selected scenario. Budget lines show their recorded source, and estimates show an illustrative range. Select **Generate vendor briefs** to draft quote requests for a caterer, venue, or decorator, then copy or open them in WhatsApp. See [the score formulas and cost-source rules](ARCHITECTURE.md).
+- **Plan Health** shows Budget, Timeline, Capacity, Risk readiness, and Resilience. Break It compares the original scores with the selected scenario.
+- **Cost sources** show whether a recorded amount came from AI, the local planner, a manual edit, or a scenario recalculation. Estimates show an illustrative ±20% range. Older entries keep their amounts and display **Source not recorded**.
+- **Vendor briefs** drafts separate quote requests for the caterer, venue, and decorator from the current plan. Preview the date, headcount, schedule, budget, and completed planning tasks before copying a brief or opening it in WhatsApp.
+
+See [the score formulas and cost-source rules](ARCHITECTURE.md).
 
 ### Calendar and WhatsApp reminders
 
