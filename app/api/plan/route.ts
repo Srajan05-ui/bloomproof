@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
-import { tierChoiceSchema, tierNames, tiersSchema } from "../../../lib/budget-tiers";
+import { localBudgetTiers, tierChoiceSchema, tierNames, tiersSchema } from "../../../lib/budget-tiers";
 import { configuredProviders, createChatPlanner } from "../../../lib/ai-providers";
 import { briefSchema, draftSchema, localDraft, validate, type Draft } from "../../../lib/plan";
 
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
   }
   const providers = configuredProviders(process.env);
   const key = providers.length ? undefined : process.env.GEMINI_API_KEY?.trim();
-  if (!providers.length && !key) return Response.json({ error: "AI generation is not configured. You can generate a local plan or load the sample." }, { status: 503 });
+  if (!providers.length && !key && parsed.data.mode !== "tiers") return Response.json({ error: "AI generation is not configured. You can generate a local plan or load the sample." }, { status: 503 });
   const { brief, draft: savedDraft, mode, tier } = parsed.data;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(100000)]);
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
@@ -127,9 +127,12 @@ export async function POST(request: Request) {
         { brief, draft: agentDraft(savedDraft), currentSpend: checks.spent / 100 },
         tiersSchema,
       );
-      return Response.json({ tiers }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ tiers, source: "AI" }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
-      return Response.json({ error: explainError(error).message }, { status: 502 });
+      console.warn("Bloomproof budget tier fallback", { code: explainError(error).code });
+      return Response.json({ tiers: localBudgetTiers(savedDraft.budget), source: "Local" }, {
+        headers: { "Cache-Control": "no-store" },
+      });
     }
   }
 

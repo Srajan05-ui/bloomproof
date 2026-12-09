@@ -50,3 +50,15 @@ test("calendar date shifts and schedule offsets cross day boundaries", () => {
   assert.equal(clock("00:15", -30), "23:45 (prev. day)");
   assert.equal(clock("23:50", 30), "00:20 (next day)");
 });
+
+test("local budget tiers preserve essential costs and only cut identified extras", async () => {
+  const { localBudgetTiers } = await import("./budget-tiers");
+  const tiers = localBudgetTiers([
+    { title: "Catering and venue", cents: 15500000 },
+    { title: "Premium decor", cents: 3000000 },
+    { title: "Photo booth", cents: 1000000 },
+  ]);
+  assert.equal(tiers.minimum.estimatedBudget, 155000);
+  assert.equal(tiers.balanced.estimatedBudget, 165000);
+  assert.equal(tiers.stretch.estimatedBudget, 195000);
+});

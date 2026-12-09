@@ -33,7 +33,7 @@ export default function Studio() {
   const [status, setStatus] = useState("");
   const [running, setRunning] = useState(false);
   const [loadingTiers, setLoadingTiers] = useState(false);
-  const [tierResult, setTierResult] = useState<{ id: string; draft: Draft; tiers: BudgetTiers }>();
+  const [tierResult, setTierResult] = useState<{ id: string; draft: Draft; tiers: BudgetTiers; local: boolean }>();
   const [findings, setFindings] = useState<Event["findings"]>([]);
   const [deletePending, setDeletePending] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
@@ -191,7 +191,7 @@ export default function Studio() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error ?? "Budget options could not be loaded.");
-      setTierResult({ id: event.id, draft, tiers: tiersSchema.parse(data.tiers) });
+      setTierResult({ id: event.id, draft, tiers: tiersSchema.parse(data.tiers), local: data.source === "Local" });
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Budget options could not be loaded.");
     } finally {
@@ -285,6 +285,7 @@ export default function Studio() {
               {!tiers && <button className="btn secondary" onClick={() => loadBudgetTiers(active, active.draft!)}>
                 {loadingTiers ? "Mastermind is comparing options…" : "Compare budget tiers"}
               </button>}
+              {tiers && tierResult?.local && <p className="muted">Local estimates based on identifiable optional budget lines.</p>}
               {tiers && <div className="budget-tier-grid">
                 {(Object.keys(tierNames) as TierChoice["tier"][]).map(key => {
                   const summary = tiers[key];

@@ -98,7 +98,7 @@ test("tiers are summarized in one call and the selected tier runs the agent loop
   const compare = await POST(new Request("http://localhost/api/plan", {
     method: "POST", body: JSON.stringify({ brief, draft, mode: "tiers" }),
   }));
-  assert.deepEqual(await compare.json(), { tiers });
+  assert.deepEqual(await compare.json(), { tiers, source: "AI" });
   assert.equal(messages.length, 1);
   const chosen = await POST(new Request("http://localhost/api/plan", {
     method: "POST", body: JSON.stringify({ brief, tier: { tier: "balanced", ...tiers.balanced } }),
