@@ -82,3 +82,30 @@ test("event form, AI fallback, calendar task CRUD and event editing", async ({ p
   await expect(studio.getByRole("heading", { name: "Create an event" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("keeps a draft with an incomplete review visible and blocks finalization", async ({ page }) => {
+  const warning = "Devil’s Advocate could not finish the review. The Workhorse draft is saved.";
+  await page.route("**/api/plan", route => route.fulfill({
+    contentType: "application/x-ndjson",
+    body: [
+      { finding: { agent: "Mastermind", items: ["Plan the welcome."] } },
+      { finding: { agent: "Workhorse", items: ["Drafted the welcome."] } },
+      { warning, draft: {
+        schedule: [{ title: "Welcome", offset: 0, duration: 30 }],
+        budget: [{ title: "Venue", cents: 10000 }],
+        tasks: [{ title: "Confirm access", daysBefore: 1 }],
+        assumptions: ["Confirm the venue price."],
+      } },
+    ].map(update => JSON.stringify(update)).join("\n") + "\n",
+  }));
+  await page.goto("/#studio");
+  const studio = page.locator("#studio");
+  await studio.getByRole("button", { name: "Load sample event" }).click();
+  await studio.getByRole("button", { name: "Generate with AI" }).click();
+  await expect(studio.getByText(warning)).toBeVisible();
+  await expect(studio.getByText("Review incomplete")).toBeVisible();
+  await expect(studio.getByRole("button", { name: "Finalize plan" })).toBeDisabled();
+  await page.reload();
+  await studio.getByLabel("Saved events").selectOption("sample");
+  await expect(studio.getByText(warning)).toBeVisible();
+});

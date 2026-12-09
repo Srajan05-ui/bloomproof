@@ -1,13 +1,30 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { configuredProviders, createChatPlanner } from "../../../lib/ai-providers";
-import { briefSchema, draftSchema, validate } from "../../../lib/plan";
+import { briefSchema, draftSchema, validate, type Draft } from "../../../lib/plan";
 
 const mastermindSchema = z.object({ workstreams: z.array(z.string().max(240)).min(1).max(8) });
 const reviewSchema = z.object({
-  findings: z.array(z.string().max(300)).min(1).max(8),
-  revision: z.string().max(500).nullable(),
+  findings: z.array(z.string().trim().min(1).max(1000)).max(8),
+  revision: z.string().trim().max(1000).nullable().optional(),
 });
+
+// Agents work in the user's currency units. Convert at the API boundary for exact accounting.
+const agentDraftSchema = draftSchema.extend({
+  budget: z.array(draftSchema.shape.budget.element.omit({ cents: true }).extend({
+    amount: z.number().min(0).max(1000000000),
+  })).min(1).max(20),
+});
+
+function agentDraft(draft: Draft) {
+  return { ...draft, budget: draft.budget.map(({ title, cents }) => ({ title, amount: cents / 100 })) };
+}
+
+function validatedDraft(draft: z.infer<typeof agentDraftSchema>) {
+  return draftSchema.parse({
+    ...draft, budget: draft.budget.map(({ title, amount }) => ({ title, cents: Math.round(amount * 100) })),
+  });
+}
 
 export const maxDuration = 120;
 
@@ -86,27 +103,38 @@ export async function POST(request: Request) {
         send({ finding: { agent: "Mastermind", items: map.workstreams } });
         stage = "Workhorse";
         send({ status: "Workhorse is drafting your plan…" });
-        const draftRole = "Workhorse: complete the assigned workstreams by creating a single event draft. Schedule offsets and durations are in minutes relative to event start. Budget amounts are integer minor units and total must be within the brief budget multiplied by 100. Tasks are due a number of days before the event. Include estimates and assumptions.";
-        let draft = await ask(draftRole, { brief, map }, draftSchema);
-        const checks = validate(brief, draft);
+        const draftRole = "Workhorse: complete the assigned workstreams by creating a single event draft. Schedule offsets and durations are in minutes relative to event start. Budget amounts are in whole currency units (for example, an amount of 40000 means 40000 INR when currency is INR). Aim to keep their sum within brief.budget. Tasks are due a number of days before the event. Include estimates and assumptions.";
+        let draft = validatedDraft(await ask(draftRole, { brief, map }, agentDraftSchema));
+        const checked = validate(brief, draft);
+        const checks = { plannedSpend: checked.spent / 100, budgetBalance: checked.remaining / 100, issues: checked.issues };
         send({ finding: { agent: "Workhorse", items: ["Drafted " + draft.schedule.length + " schedule blocks, " + draft.budget.length + " budget lines, and " + draft.tasks.length + " tasks."] } });
-        stage = "Devil’s Advocate";
-        send({ status: "Devil’s Advocate is reviewing the draft…" });
-        const review = await ask("Devil’s Advocate: review feasibility, identify qualitative risks, and request one targeted revision if worthwhile. Set revision to null if none is needed.", { brief, draft, checks }, reviewSchema);
-        send({ finding: { agent: "Devil’s Advocate", items: [...review.findings, ...(review.revision ? ["Requested revision — " + review.revision] : [])] } });
-        if (review.revision || checks.issues.length) {
-          stage = "Workhorse revision";
-          const before = draft;
-          send({ status: "Workhorse is revising and rechecking the draft…" });
-          draft = await ask(draftRole + " Revise the prior draft using the review and code validation.", { brief, draft, checks, review }, draftSchema);
-          const changed = (["schedule", "budget", "tasks", "assumptions"] as const).filter(
-            section => JSON.stringify(before[section]) !== JSON.stringify(draft[section]),
-          );
-          const results = validate(brief, draft).issues;
-          send({ finding: { agent: "Workhorse revision", items: [
-            changed.length ? "Updated " + changed.join(", ") + "." : "The revision returned the same plan.",
-            ...(results.length ? results : ["Budget, capacity and schedule checks passed."]),
-          ] } });
+        try {
+          stage = "Devil’s Advocate";
+          send({ status: "Devil’s Advocate is reviewing the draft…" });
+          const review = await ask("Devil’s Advocate: review feasibility, identify qualitative risks, and request one targeted revision if worthwhile. Budget amounts, plannedSpend and budgetBalance use the same currency units as brief.budget. Trust the code checks for financial arithmetic. Return findings as an array of short strings, or an empty array if you found no concerns. Return revision as a short plain string when a change is needed.", { brief, draft: agentDraft(draft), checks }, reviewSchema);
+          send({ finding: { agent: "Devil’s Advocate", items: [...(review.findings.length ? review.findings : ["No qualitative concerns reported."]), ...(review.revision ? ["Requested revision — " + review.revision] : [])] } });
+          if (review.revision || checks.issues.length) {
+            stage = "Workhorse revision";
+            const before = draft;
+            send({ status: "Workhorse is revising and rechecking the draft…" });
+            draft = validatedDraft(await ask(draftRole + " Revise the prior draft using the review and code validation.", { brief, draft: agentDraft(draft), checks, review }, agentDraftSchema));
+            const changed = (["schedule", "budget", "tasks", "assumptions"] as const).filter(
+              section => JSON.stringify(before[section]) !== JSON.stringify(draft[section]),
+            );
+            const results = validate(brief, draft).issues;
+            send({ finding: { agent: "Workhorse revision", items: [
+              changed.length ? "Updated " + changed.join(", ") + "." : "The revision returned the same plan.",
+              ...(results.length ? results : ["Budget, capacity and schedule checks passed."]),
+            ] } });
+          }
+        } catch (error) {
+          if (request.signal.aborted) throw error;
+          console.warn("Bloomproof AI review incomplete", { stage, code: explainError(error).code });
+          const warning = stage === "Devil’s Advocate"
+            ? "Devil’s Advocate could not finish the review. The Workhorse draft is saved. Run AI generation again to complete the review."
+            : "Workhorse could not finish the requested revision. The original draft is saved. Run AI generation again to complete the revision.";
+          send({ draft, warning });
+          return;
         }
         send({ draft });
       } catch (error) {

@@ -22,7 +22,7 @@ const findings = z.array(z.object({ agent: z.string(), items: z.array(z.string()
 export const eventSchema = z.object({
   id: z.string(), brief: briefSchema, draft: draftSchema.nullable(),
   tasks: z.array(taskSchema), source: z.enum(["Local", "Sample", "AI", "Gemini"]),
-  findings, final: z.boolean(), stale: z.boolean(),
+  findings, final: z.boolean(), stale: z.boolean(), reviewWarning: z.string().optional(),
 });
 export type Brief = z.infer<typeof briefSchema>;
 export type Draft = z.infer<typeof draftSchema>;

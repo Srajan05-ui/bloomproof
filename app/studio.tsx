@@ -106,14 +106,14 @@ export default function Studio() {
     setStatus("Event details saved.");
   }
 
-  function finish(event: Event, draft: Draft, source: Event["source"], notes: Event["findings"]) {
+  function finish(event: Event, draft: Draft, source: Event["source"], notes: Event["findings"], reviewWarning?: string) {
     const existingNames = new Set(event.tasks.map(task => task.title.toLowerCase().trim()));
     change({
-      ...event, draft, source, findings: notes, final: false, stale: false,
+      ...event, draft, source, findings: notes, final: false, stale: false, reviewWarning,
       tasks: [...event.tasks, ...toTasks(event.brief, draft).filter(task => !existingNames.has(task.title.toLowerCase().trim()))],
     });
     reset(version => version + 1);
-    setStatus(source === "AI" ? "AI review and validation complete." : "Local plan generated and saved.");
+    setStatus(reviewWarning ? "" : source === "AI" ? "AI review and validation complete." : "Local plan generated and saved.");
   }
 
   async function generate(event: Event, live: boolean) {
@@ -138,6 +138,7 @@ export default function Studio() {
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
       let draft: Draft | undefined;
+      let reviewWarning: string | undefined;
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -153,10 +154,11 @@ export default function Studio() {
             setFindings([...notes]);
           }
           if (update.draft) draft = draftSchema.parse(update.draft);
+          if (typeof update.warning === "string") reviewWarning = update.warning;
         }
       }
       if (!draft) throw new Error("AI generation returned an incomplete plan.");
-      finish(event, draft, "AI", notes);
+      finish(event, draft, "AI", notes, reviewWarning);
       setFindings([]);
     } catch (problem) {
       setStatus("");
@@ -228,12 +230,14 @@ export default function Studio() {
               {agentNames.map(agent => {
                 const complete = (running || error ? findings : active.findings).some(finding => finding.agent === agent);
                 const working = running && status.startsWith(agent + " is") && !complete;
-                return <div key={agent}><strong>{agent}</strong><small>{complete ? "Complete" : working ? "In progress" : "Waiting"}</small></div>;
+                const incomplete = !running && !complete && agent === "Devil’s Advocate" && active.reviewWarning;
+                return <div key={agent}><strong>{agent}</strong><small>{complete ? "Complete" : working ? "In progress" : incomplete ? "Review incomplete" : "Waiting"}</small></div>;
               })}
             </div>
             <div aria-live="polite">
               {status && <p>{status}</p>}
               {error && <p role="alert" className="error">{error}</p>}
+              {!running && active.reviewWarning && <p className="error">{active.reviewWarning}</p>}
               {(running || error ? findings : active.findings).map(finding => <details open key={finding.agent}>
                 <summary>{finding.agent}</summary><ul>{finding.items.map((line, i) => <li key={i}>{line}</li>)}</ul>
               </details>)}
