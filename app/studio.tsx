@@ -7,6 +7,7 @@ import PlanView, { ScenarioView } from "./plan-view";
 import { briefSchema, dateKey, draftSchema, eventSchema, localDraft, shiftDate, toTasks, type Brief, type Draft, type Event } from "../lib/plan";
 
 const storageKey = "bloomproof.events.v1";
+const agentNames = ["Mastermind", "Workhorse", "Devil’s Advocate"];
 const currencies = ["INR", "USD", "EUR", "GBP"];
 const types = ["Dinner", "Wedding", "Party", "Conference", "Workshop", "Other"];
 const settings = ["Outdoor", "Indoor", "Mixed"];
@@ -131,7 +132,7 @@ export default function Studio() {
         body: JSON.stringify(event.brief), signal: AbortSignal.timeout(110000),
       });
       if (!response.ok || !response.body) {
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         throw new Error(data.error ?? "Gemini could not start.");
       }
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -222,15 +223,28 @@ export default function Studio() {
             {deletePending && <div role="alert" className="findings"><p>Delete this event, its plan, and its tasks from this browser?</p>
               <div className="row"><button className="btn" onClick={() => { persist(events.filter(event => event.id !== active.id)); open(); }}>Delete permanently</button><button className="quiet" onClick={() => setDeletePending(false)}>Keep event</button></div>
             </div>}
-            <div className="row"><button className="btn" onClick={() => generate(active, false)}>Generate local plan</button><button className="btn secondary" onClick={() => generate(active, true)}>Generate with Gemini</button></div>
+            <div className="row"><button className="btn" onClick={() => generate(active, true)}>Generate with Gemini</button><button className="btn secondary" onClick={() => generate(active, false)}>Generate local plan</button></div>
+            <div className="agent-progress" aria-live="polite">
+              {agentNames.map(agent => {
+                const complete = (running || error ? findings : active.findings).some(finding => finding.agent === agent);
+                const working = running && status.startsWith(agent + " is") && !complete;
+                return <div key={agent}><strong>{agent}</strong><small>{complete ? "Complete" : working ? "In progress" : "Waiting"}</small></div>;
+              })}
+            </div>
+            <div aria-live="polite">
+              {status && <p>{status}</p>}
+              {error && <p role="alert" className="error">{error}</p>}
+              {(running || error ? findings : active.findings).map(finding => <details open key={finding.agent}>
+                <summary>{finding.agent}</summary><ul>{finding.items.map((line, i) => <li key={i}>{line}</li>)}</ul>
+              </details>)}
+            </div>
+            {active.draft && <a className="textlink" href="#break-it">Stress-test this plan with Break It</a>}
             <small>Gemini sends the event brief to Google for generation. Local plans use built-in rules.</small>
           </div>}
           {active?.draft && !editing && <PlanView key={active.id + "-" + formVersion} event={{ ...active, draft: active.draft }} change={change}/>}
         </fieldset>
         <div className="studio-status" aria-live="polite">
-          {status && <p>{status}</p>}
-          {error && <p role="alert" className="error">{error}</p>}
-          {findings.map(finding => <details open key={finding.agent}><summary>{finding.agent}</summary><ul>{finding.items.map((line, i) => <li key={i}>{line}</li>)}</ul></details>)}
+          {editing && error && <p role="alert" className="error">{error}</p>}
           {celebrate && <div className="celebration" aria-hidden="true">{["✿", "❋", "✾", "✿", "❋"].map((petal, i) => <span key={i}>{petal}</span>)}</div>}
         </div>
       </div>

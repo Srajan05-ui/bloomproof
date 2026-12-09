@@ -116,7 +116,6 @@ export default function PlanView({ event, change }: { event: Event & { draft: Dr
         </label>) : <p className="muted">Add a task in the calendar.</p>}
       </div>
       <div><h4>Assumptions and risks</h4><ul className="notes">{draft.assumptions.map((item, i) => <li key={i}>{item}</li>)}</ul>
-        {event.findings.map(entry => <details key={entry.agent}><summary>{entry.agent}</summary><ul className="notes">{entry.items.map((item, i) => <li key={i}>{item}</li>)}</ul></details>)}
       </div>
     </div>
   </div>;

@@ -142,3 +142,5 @@ summary{cursor:pointer;font-weight:600}
 }
 @keyframes hero-depth{to{object-position:center 35%;transform:translateY(13px) scale(1.04)}}
 @keyframes headline-enter{from{transform:translateY(12px)}to{transform:none}}
+.agent-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.agent-progress>div{background:var(--sage);padding:.65rem .7rem;overflow-wrap:anywhere;font-size:.85rem}
