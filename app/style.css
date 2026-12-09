@@ -147,3 +147,9 @@ summary{cursor:pointer;font-weight:600}
 
 .task-actions{justify-content:flex-end;gap:0}
 .whatsapp-reminder{text-decoration:underline;text-underline-offset:3px;text-align:right}
+.budget-options{display:grid;gap:.75rem;padding:1rem;background:var(--sage)}
+.budget-options>.btn{justify-self:start}
+.budget-tier-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.75rem}
+.budget-tier-grid>article{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;background:var(--light);padding:1rem}
+.budget-tier-grid ul{padding-left:1.1rem;margin:.4rem 0 .75rem}
+.budget-tier-grid .btn{margin-top:auto}

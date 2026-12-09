@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { tierNames, tiersSchema, type BudgetTiers, type TierChoice } from "../lib/budget-tiers";
 import Calendar from "./calendar";
 import PlanView, { ScenarioView } from "./plan-view";
-import { briefSchema, dateKey, draftSchema, eventSchema, localDraft, shiftDate, toTasks, type Brief, type Draft, type Event } from "../lib/plan";
+import { briefSchema, dateKey, draftSchema, eventSchema, localDraft, money, shiftDate, toTasks, validate, type Brief, type Draft, type Event } from "../lib/plan";
 
 const storageKey = "bloomproof.events.v1";
 const agentNames = ["Mastermind", "Workhorse", "Devil’s Advocate"];
@@ -31,10 +32,14 @@ export default function Studio() {
   const [storageError, setStorageError] = useState("");
   const [status, setStatus] = useState("");
   const [running, setRunning] = useState(false);
+  const [loadingTiers, setLoadingTiers] = useState(false);
+  const [tierResult, setTierResult] = useState<{ id: string; draft: Draft; tiers: BudgetTiers }>();
   const [findings, setFindings] = useState<Event["findings"]>([]);
   const [deletePending, setDeletePending] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
   const active = events.find(event => event.id === activeId);
+  const checks = active?.draft ? validate(active.brief, active.draft) : undefined;
+  const tiers = tierResult && tierResult.id === active?.id && tierResult.draft === active?.draft ? tierResult.tiers : undefined;
 
   useEffect(() => {
     try {
@@ -78,6 +83,7 @@ export default function Studio() {
     setStatus("");
     setFindings([]);
     setDeletePending(false);
+    setTierResult(undefined);
   }
 
   function saveBrief(form: FormEvent<HTMLFormElement>) {
@@ -116,7 +122,7 @@ export default function Studio() {
     setStatus(reviewWarning ? "" : source === "AI" ? "AI review and validation complete." : "Local plan generated and saved.");
   }
 
-  async function generate(event: Event, live: boolean, retryReview = false) {
+  async function generate(event: Event, live: boolean, retryReview = false, tier?: TierChoice) {
     const priorReports = retryReview ? event.findings.filter(
       finding => finding.agent === "Mastermind" || finding.agent === "Workhorse" || finding.agent === "Workhorse fallback",
     ) : [];
@@ -132,7 +138,7 @@ export default function Studio() {
     try {
       const response = await fetch("/api/plan", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(retryReview ? { brief: event.brief, draft: event.draft } : event.brief), signal: AbortSignal.timeout(110000),
+        body: JSON.stringify(retryReview ? { brief: event.brief, draft: event.draft } : tier ? { brief: event.brief, tier } : event.brief), signal: AbortSignal.timeout(110000),
       });
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => ({}));
@@ -161,6 +167,7 @@ export default function Studio() {
         }
       }
       if (!draft) throw new Error("AI generation returned an incomplete plan.");
+      if (tier) notes.push({ agent: "Selected budget tier", items: [tierNames[tier.tier], ...tier.tradeoffs] });
       finish(event, draft, "AI", notes, reviewWarning);
       setFindings([]);
     } catch (problem) {
@@ -168,6 +175,27 @@ export default function Studio() {
       setError(problem instanceof Error ? problem.message : "AI generation could not complete the request.");
     } finally {
       setRunning(false);
+    }
+  }
+
+  async function loadBudgetTiers(event: Event, draft: Draft) {
+    setLoadingTiers(true);
+    setError("");
+    setStatus("");
+    try {
+      const response = await fetch("/api/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "tiers", brief: event.brief, draft }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error ?? "Budget options could not be loaded.");
+      setTierResult({ id: event.id, draft, tiers: tiersSchema.parse(data.tiers) });
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Budget options could not be loaded.");
+    } finally {
+      setLoadingTiers(false);
     }
   }
 
@@ -195,17 +223,17 @@ export default function Studio() {
     <section id="studio" className="shell section studio">
       <div className="section-head row spread">
         <div><p className="eyebrow">Your workspace</p><h2>The planning <em>studio.</em></h2></div>
-        <button className="btn secondary" disabled={!ready || running} onClick={loadSample}>Load sample event</button>
+        <button className="btn secondary" disabled={!ready || running || loadingTiers} onClick={loadSample}>Load sample event</button>
       </div>
       <div className="studio-box">
         <div className="studio-toolbar row spread">
-          <label>Saved events<select value={activeId ?? ""} disabled={!ready || running} onChange={event => open(events.find(item => item.id === event.target.value))}>
+          <label>Saved events<select value={activeId ?? ""} disabled={!ready || running || loadingTiers} onChange={event => open(events.find(item => item.id === event.target.value))}>
             <option value="">New event</option>{events.map(event => <option key={event.id} value={event.id}>{event.brief.name}{event.final ? " · Finalized" : ""}</option>)}
           </select></label>
-          <div className="row"><small>Autosaved on this browser</small><button className="quiet" disabled={!ready || running} onClick={() => open()}>+ New event</button></div>
+          <div className="row"><small>Autosaved on this browser</small><button className="quiet" disabled={!ready || running || loadingTiers} onClick={() => open()}>+ New event</button></div>
         </div>
         {storageError && <p className="error" role="alert">{storageError}</p>}
-        <fieldset disabled={!ready || running}>
+        <fieldset disabled={!ready || running || loadingTiers}>
           {editing ? <form className="brief" key={formVersion} onSubmit={saveBrief}>
             <h3>{active ? "Edit the event brief" : "Create an event"}</h3>
             <div className="fields">
@@ -251,6 +279,29 @@ export default function Studio() {
                 <summary>{finding.agent}</summary><ul>{finding.items.map((line, i) => <li key={i}>{line}</li>)}</ul>
               </details>)}
             </div>
+            {active.draft && checks && checks.remaining < 0 && !active.stale && <section className="budget-options" aria-label="Cut-to-fit budget tiers">
+              <h4>Cut-to-fit budget tiers</h4>
+              <p>The current plan exceeds your budget by {money(-checks.remaining, active.brief.currency)}.</p>
+              {!tiers && <button className="btn secondary" onClick={() => loadBudgetTiers(active, active.draft!)}>
+                {loadingTiers ? "Mastermind is comparing options…" : "Compare budget tiers"}
+              </button>}
+              {tiers && <div className="budget-tier-grid">
+                {(Object.keys(tierNames) as TierChoice["tier"][]).map(key => {
+                  const summary = tiers[key];
+                  const estimate = summary.estimatedBudget * 100;
+                  const difference = checks.spent - estimate;
+                  const shortfall = estimate - active.brief.budget * 100;
+                  return <article key={key}>
+                    <h4>{tierNames[key]}</h4>
+                    <strong>{money(estimate, active.brief.currency)} estimated</strong>
+                    <small>{difference === 0 ? "Same as current estimate" : money(Math.abs(difference), active.brief.currency) + (difference > 0 ? " less than current estimate" : " more than current estimate")}</small>
+                    <small>{shortfall > 0 ? money(shortfall, active.brief.currency) + " above your budget" : "Within your budget estimate"}</small>
+                    <ul>{summary.tradeoffs.map((item, index) => <li key={index}>{item}</li>)}</ul>
+                    <button className="btn secondary" onClick={() => generate(active, true, false, { tier: key, ...summary })}>Plan {tierNames[key]}</button>
+                  </article>;
+                })}
+              </div>}
+            </section>}
             {active.draft && <a className="textlink" href="#break-it">Stress-test this plan with Break It</a>}
             <small>AI generation sends the event brief to the configured AI provider. Local plans use built-in rules.</small>
           </div>}
@@ -264,7 +315,7 @@ export default function Studio() {
     </section>
     <section id="calendar" className="calendar-section section">
       <div className="shell"><div className="section-head"><p className="eyebrow">Dates and deadlines</p><h2>The <em>calendar.</em></h2></div>
-        <fieldset disabled={running}>{ready ? <Calendar key={active?.id + "-" + active?.brief.date} events={events} active={active} change={change} open={event => {
+        <fieldset disabled={running || loadingTiers}>{ready ? <Calendar key={active?.id + "-" + active?.brief.date} events={events} active={active} change={change} open={event => {
           open(event);
           document.getElementById("studio")?.scrollIntoView();
         }}/> : <p>Loading calendar…</p>}</fieldset>

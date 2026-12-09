@@ -57,3 +57,58 @@ test("invalid Workhorse responses use a disclosed fallback and continue to live 
   assert.deepEqual(retries.at(-1).draft, savedDraft);
   assert.equal(retries.at(-1).warning, undefined);
 });
+
+test("tiers are summarized in one call and the selected tier runs the agent loop with one ruling", async context => {
+  const previous = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-openrouter";
+  context.after(() => {
+    if (previous === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previous;
+  });
+
+  const brief = {
+    name: "Garden dinner", type: "Dinner", date: "2027-05-15", time: "18:00",
+    guests: 80, budget: 100000, venue: "Garden", notes: "",
+    setting: "Mixed", capacity: 89, currency: "INR",
+  };
+  const draft = {
+    schedule: [{ title: "Dinner", offset: 0, duration: 90 }],
+    budget: [{ title: "Venue", cents: 12000000 }],
+    tasks: [{ title: "Confirm catering", daysBefore: 7 }],
+    assumptions: ["Confirm the venue price."],
+  };
+  const tiers = {
+    minimum: { estimatedBudget: 80000, tradeoffs: ["Remove the lounge."] },
+    balanced: { estimatedBudget: 100000, tradeoffs: ["Use house decor."] },
+    stretch: { estimatedBudget: 115000, tradeoffs: ["Retain a live musician."] },
+  };
+  const responses = [
+    tiers,
+    { workstreams: ["Confirm house decor."] },
+    { ...draft, budget: [{ title: "Venue", amount: 95000 }] },
+    { findings: ["The venue allocation could be reduced."], revision: "Cut the venue allocation." },
+    { dispute: { reason: "Covered access is included in that allocation." } },
+    { upholdRevision: false, reason: "Keep the covered access." },
+  ];
+  const messages: { role: string; content: string }[][] = [];
+  context.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    messages.push(JSON.parse(String(options.body)).messages);
+    return Response.json({ choices: [{ message: { content: JSON.stringify(responses.shift()) } }] });
+  });
+  const compare = await POST(new Request("http://localhost/api/plan", {
+    method: "POST", body: JSON.stringify({ brief, draft, mode: "tiers" }),
+  }));
+  assert.deepEqual(await compare.json(), { tiers });
+  assert.equal(messages.length, 1);
+  const chosen = await POST(new Request("http://localhost/api/plan", {
+    method: "POST", body: JSON.stringify({ brief, tier: { tier: "balanced", ...tiers.balanced } }),
+  }));
+  const updates = (await chosen.text()).trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(messages.length, 6);
+  assert.equal(JSON.parse(messages[1][1].content).selectedScope.name, "Balanced");
+  assert.equal(JSON.parse(messages[2][1].content).brief.budget, 100000);
+  assert.deepEqual(updates.filter(update => update.finding).map(update => update.finding.agent),
+    ["Mastermind", "Workhorse", "Devil’s Advocate", "Workhorse objection", "Mastermind ruling", "Workhorse revision"]);
+  assert.equal(updates.at(-1).draft.budget[0].cents, 9500000);
+  assert.ok(updates.every(update => !update.error && !update.warning));
+});

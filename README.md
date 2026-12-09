@@ -33,10 +33,14 @@ flowchart LR
     D --> E["Devil’s Advocate"]
     E -->|Review complete| H["Saved plan"]
     E -->|Change requested| F["Workhorse revises once"]
-    F --> G["Run checks again"]
+    F -->|One objection| J["Mastermind rules"]
+    J --> G["Run checks again"]
+    F -->|No objection| G
     G --> H
     H --> I["Break It, calendar and WhatsApp"]
 ```
+
+Workhorse can raise one objection to Devil’s Advocate’s requested change. Mastermind’s final ruling is shown beside the objection in the studio. The budget, capacity, and schedule checks remain binding.
 
 The server validates the agents’ structured responses with Zod. It uses integer minor units for budget calculations and checks for scheduling overlaps and attendance above the stated venue capacity. If Workhorse cannot produce a usable draft, the studio labels the local fallback and sends it for AI review. If review or revision fails, the draft stays available and **Retry AI review** resumes from it.
 
@@ -53,6 +57,10 @@ Edit schedule blocks or budget lines, complete checklist items, and finalize a p
 Compare the original plan against rain, a 20% budget cut, or a 25% increase in guests. Each scenario recalculates the affected estimates and runs validation again. You can return to the original at any time.
 
 ![Break It comparing the sample plan with a 100-guest scenario and flagging the capacity overage](docs/screenshots/break-it.webp)
+
+### Cut-to-fit budget tiers
+
+When a draft exceeds the spending limit, select **Compare budget tiers**. Mastermind summarizes **Minimum viable**, **Balanced**, and **Stretch**, with estimated totals, trade-offs, and any remaining shortfall. Picking one runs the agents for that scope and validates the result against the original budget.
 
 ### Calendar and WhatsApp reminders
 

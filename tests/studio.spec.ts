@@ -124,3 +124,44 @@ test("keeps a draft with an incomplete review visible and blocks finalization", 
   await expect(studio.getByText(warning)).toHaveCount(0);
   await expect(studio.getByRole("button", { name: "Finalize plan" })).toBeEnabled();
 });
+
+test("over-budget plans show tier estimates and generate only the selected scope", async ({ page }) => {
+  const requests: (string | undefined)[] = [];
+  await page.route("**/api/plan", async route => {
+    const input = route.request().postDataJSON();
+    requests.push(input.mode ?? input.tier?.tier);
+    if (input.mode === "tiers") {
+      await route.fulfill({ json: { tiers: {
+        minimum: { estimatedBudget: 90000, tradeoffs: ["Skip the live band."] },
+        balanced: { estimatedBudget: 140000, tradeoffs: ["Use the venue’s furniture."] },
+        stretch: { estimatedBudget: 170000, tradeoffs: ["Keep the live band."] },
+      } } });
+      return;
+    }
+    expect(input.tier.tier).toBe("balanced");
+    expect(input.brief.budget).toBe(160000);
+    await route.fulfill({
+      contentType: "application/x-ndjson",
+      body: JSON.stringify({ draft: {
+        schedule: [{ title: "Welcome", offset: 0, duration: 30 }],
+        budget: [{ title: "Venue", cents: 14000000 }],
+        tasks: [{ title: "Confirm house furniture", daysBefore: 1 }],
+        assumptions: ["Confirm the venue price."],
+      } }) + "\n",
+    });
+  });
+  await page.goto("/#studio");
+  const studio = page.locator("#studio");
+  await studio.getByRole("button", { name: "Load sample event" }).click();
+  await expect(studio.getByRole("button", { name: "Compare budget tiers" })).toHaveCount(0);
+  await studio.getByRole("button", { name: "Edit schedule and budget" }).click();
+  await studio.getByLabel("Amount (INR)").first().fill("70000");
+  await studio.getByRole("button", { name: "Save and validate" }).click();
+  await studio.getByRole("button", { name: "Compare budget tiers" }).click();
+  await expect(studio.getByText("₹10,000 above your budget")).toBeVisible();
+  expect(requests).toEqual(["tiers"]);
+  await studio.getByRole("button", { name: "Plan Balanced" }).click();
+  await expect(studio.getByText("Selected budget tier")).toBeVisible();
+  await expect(studio.getByRole("button", { name: "Finalize plan" })).toBeEnabled();
+  expect(requests).toEqual(["tiers", "balanced"]);
+});
