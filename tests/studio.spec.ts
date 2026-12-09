@@ -165,3 +165,30 @@ test("over-budget plans show tier estimates and generate only the selected scope
   await expect(studio.getByRole("button", { name: "Finalize plan" })).toBeEnabled();
   expect(requests).toEqual(["tiers", "balanced"]);
 });
+
+test("shows health changes, cost provenance, and a prefilled vendor brief", async ({ page }) => {
+  await page.goto("/#studio");
+  const studio = page.locator("#studio");
+  await studio.getByRole("button", { name: "Load sample event" }).click();
+  const health = studio.getByRole("region", { name: "Plan Health" });
+  await expect(health.getByRole("meter", { name: "Budget" })).toHaveAttribute("value", "100");
+  await expect(studio.getByText("Local estimate").first()).toBeVisible();
+  await expect(studio.getByText(/Illustrative range/).first()).toBeVisible();
+  await studio.getByRole("button", { name: "Edit schedule and budget" }).click();
+  await studio.getByLabel("Amount (INR)").first().fill("49000");
+  await studio.getByRole("button", { name: "Save and validate" }).click();
+  await expect(studio.getByText("User-given")).toBeVisible();
+  await expect(health.getByRole("meter", { name: "Budget" })).toHaveAttribute("value", "99");
+
+  const stress = page.locator("#break-it");
+  await stress.getByRole("button", { name: "Guests up 25%" }).click();
+  await expect(stress.getByText("Plan health change")).toBeVisible();
+  await expect(stress.getByText("100 → 90")).toBeVisible();
+
+  await studio.getByRole("button", { name: "Generate vendor briefs" }).click();
+  await expect(studio.getByRole("textbox", { name: "Caterer brief" })).toHaveValue(/Headcount: 80 planned/);
+  const share = studio.getByRole("link", { name: "Share Caterer brief on WhatsApp" });
+  const url = new URL((await share.getAttribute("href"))!);
+  expect(url.origin).toBe("https://wa.me");
+  expect(url.searchParams.get("text")).toContain("Overall event budget cap: ₹1,60,000");
+});

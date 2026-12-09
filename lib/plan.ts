@@ -13,7 +13,10 @@ export const briefSchema = z.object({
 });
 export const draftSchema = z.object({
   schedule: z.array(z.object({ title, offset: z.number().int().min(-360).max(1200), duration: z.number().int().min(1).max(720) })).min(1).max(20),
-  budget: z.array(z.object({ title, cents: z.number().int().min(0).max(100000000000) })).min(1).max(20),
+  budget: z.array(z.object({
+    title, cents: z.number().int().min(0).max(100000000000),
+    origin: z.enum(["Benchmark", "AI-estimated", "User-given", "Local estimate", "Scenario estimate"]).optional(),
+  })).min(1).max(20),
   tasks: z.array(z.object({ title, daysBefore: z.number().int().min(0).max(365) })).min(1).max(20),
   assumptions: z.array(z.string().max(300)).min(1).max(8),
 });
@@ -26,6 +29,7 @@ export const eventSchema = z.object({
 });
 export type Brief = z.infer<typeof briefSchema>;
 export type Draft = z.infer<typeof draftSchema>;
+export type BudgetLine = Draft["budget"][number];
 export type Task = z.infer<typeof taskSchema>;
 export type Event = z.infer<typeof eventSchema>;
 
@@ -68,14 +72,18 @@ export function validate(brief: Brief, draft: Draft) {
   if (brief.capacity !== null && brief.guests > brief.capacity) {
     issues.push("Guest count exceeds the stated venue capacity by " + (brief.guests - brief.capacity) + ".");
   }
+  const conflicting = new Set<number>();
   const sorted = [...draft.schedule].sort((a, b) => a.offset - b.offset);
   sorted.forEach((item, index) => {
-    for (const other of sorted.slice(index + 1)) {
+    for (let next = index + 1; next < sorted.length; next += 1) {
+      const other = sorted[next];
       if (other.offset >= item.offset + item.duration) break;
       issues.push(item.title + " overlaps with " + other.title + ".");
+      conflicting.add(index);
+      conflicting.add(next);
     }
   });
-  return { spent, remaining, issues };
+  return { spent, remaining, issues, conflictingBlocks: conflicting.size };
 }
 
 export function localDraft(brief: Brief): Draft {
@@ -88,7 +96,7 @@ export function localDraft(brief: Brief): Draft {
     { title: "Florals & details", cents: Math.floor(cents * .10) },
   ];
   return {
-    budget: [...budget, { title: "Contingency", cents: cents - budget.reduce((n, item) => n + item.cents, 0) }],
+    budget: [...budget, { title: "Contingency", cents: cents - budget.reduce((n, item) => n + item.cents, 0) }].map(item => ({ ...item, origin: "Local estimate" })),
     schedule: [
       { title: "Venue setup & vendor check-in", offset: -90, duration: 75 },
       { title: "Guest arrival & welcome", offset: 0, duration: 30 },
@@ -130,7 +138,10 @@ export function breakPlan(brief: Brief, draft: Draft, scenario: Scenario) {
   } else if (scenario === "guests") {
     next.guests = Math.ceil(next.guests * 1.25);
     const variable = plan.budget.filter(item => /food|drink|cater|beverage|meal|refreshment/i.test(item.title));
-    for (const item of variable) item.cents = Math.round(item.cents * next.guests / brief.guests);
+    for (const item of variable) {
+      item.cents = Math.round(item.cents * next.guests / brief.guests);
+      item.origin = "Scenario estimate";
+    }
     note = variable.length
       ? "Guest count rounds up and food and beverage estimates scale with attendance. Other estimates are held."
       : "Guest count rounds up. The budget has no named food or beverage line to scale, so review variable costs separately.";
@@ -140,7 +151,7 @@ export function breakPlan(brief: Brief, draft: Draft, scenario: Scenario) {
     next.setting = "Indoor";
     const first = Math.min(...plan.schedule.map(item => item.offset));
     plan.schedule.unshift({ title: "Weather call & covered setup", offset: first - 30, duration: 30 });
-    plan.budget.push({ title: "Estimated rain contingency", cents: Math.round(brief.budget * 100 * .08) });
+    plan.budget.push({ title: "Estimated rain contingency", cents: Math.round(brief.budget * 100 * .08), origin: "Scenario estimate" });
     note = "Allow 30 minutes for the weather call and budget an estimated 8% for cover. Verify the backup location, its capacity, and actual costs.";
   } else {
     plan.schedule.unshift({ title: "Check covered entry and arrival route", offset: Math.min(...plan.schedule.map(item => item.offset)) - 15, duration: 15 });

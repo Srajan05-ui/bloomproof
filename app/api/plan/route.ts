@@ -12,7 +12,7 @@ const reviewSchema = z.object({
 
 // Agents work in the user's currency units. Convert at the API boundary for exact accounting.
 const agentDraftSchema = draftSchema.extend({
-  budget: z.array(draftSchema.shape.budget.element.omit({ cents: true }).extend({
+  budget: z.array(draftSchema.shape.budget.element.omit({ cents: true, origin: true }).extend({
     amount: z.number().min(0).max(1000000000),
   })).min(1).max(20),
 });
@@ -30,9 +30,14 @@ function agentDraft(draft: Draft) {
   return { ...draft, budget: draft.budget.map(({ title, cents }) => ({ title, amount: cents / 100 })) };
 }
 
-function validatedDraft(draft: z.infer<typeof agentDraftSchema>) {
+function validatedDraft(draft: z.infer<typeof agentDraftSchema>, previous?: Draft) {
   return draftSchema.parse({
-    ...draft, budget: draft.budget.map(({ title, amount }) => ({ title, cents: Math.round(amount * 100) })),
+    ...draft, budget: draft.budget.map(({ title, amount }, index) => {
+      const cents = Math.round(amount * 100);
+      const existing = previous?.budget[index];
+      return existing?.cents === cents && existing.title === title
+        ? existing : { title, cents, origin: "AI-estimated" };
+    }),
   });
 }
 
@@ -201,7 +206,7 @@ export async function POST(request: Request) {
                 revisionSchema,
               );
             }
-            const revised = validatedDraft({ ...previous, ...updates });
+            const revised = validatedDraft({ ...previous, ...updates }, before);
             draft = revised;
             const changed = (["schedule", "budget", "tasks", "assumptions"] as const).filter(
               section => JSON.stringify(before[section]) !== JSON.stringify(revised[section]),

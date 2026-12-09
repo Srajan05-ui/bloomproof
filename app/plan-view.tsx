@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { estimateRange, planHealth, vendorBriefs } from "../lib/plan-insights";
 import { breakPlan, clock, draftSchema, money, scenarios, validate, type Draft, type Event, type Scenario } from "../lib/plan";
 
 export function ScenarioView({ event, draft }: { event: Event; draft: Draft }) {
@@ -8,6 +9,8 @@ export function ScenarioView({ event, draft }: { event: Event; draft: Draft }) {
   const original = validate(event.brief, draft);
   const changed = scenario && breakPlan(event.brief, draft, scenario);
   const format = (value: number) => money(value, event.brief.currency);
+  const baselineHealth = planHealth(event.brief, draft, event.tasks);
+  const scenarioHealth = changed && planHealth(changed.brief, changed.draft, event.tasks);
   return <>
     <div className="row scenario-options">
       {(Object.keys(scenarios) as Scenario[]).map(key => <button className="pill" key={key} aria-pressed={scenario === key} onClick={() => select(key)}>{scenarios[key]}</button>)}
@@ -26,6 +29,12 @@ export function ScenarioView({ event, draft }: { event: Event; draft: Draft }) {
           <tr><th scope="row">First activity</th><td>{firstActivity(draft, event.brief.time)}</td><td>{firstActivity(changed.draft, changed.brief.time)}</td></tr>
         </tbody>
       </table>
+      {scenarioHealth && <div className="health-comparison">
+        <h4>Plan health change</h4>
+        <dl>{(Object.keys(baselineHealth) as (keyof typeof baselineHealth)[]).map(label => <div key={label}>
+          <dt>{label}</dt><dd>{baselineHealth[label] ?? "Unknown"} → {scenarioHealth[label] ?? "Unknown"}</dd>
+        </div>)}</dl>
+      </div>}
       <div className="findings">
         <strong>Scenario checks</strong>
         {changed.validation.issues.length ? <ul>{changed.validation.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p>No budget, stated capacity or schedule conflicts detected.</p>}
@@ -43,6 +52,9 @@ export default function PlanView({ event, change }: { event: Event & { draft: Dr
   const { brief, draft } = event;
   const [editing, edit] = useState(false);
   const [error, setError] = useState("");
+  const [showVendors, setShowVendors] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
+  const health = planHealth(brief, draft, event.tasks);
   const checks = validate(brief, draft);
   const format = (value: number) => money(value, brief.currency);
   function save(form: FormEvent<HTMLFormElement>) {
@@ -53,9 +65,10 @@ export default function PlanView({ event, change }: { event: Event & { draft: Dr
       schedule: draft.schedule.map((_, i) => ({
         title: fields.get("activity-" + i), offset: Number(fields.get("offset-" + i)), duration: Number(fields.get("length-" + i)),
       })),
-      budget: draft.budget.map((_, i) => ({
-        title: fields.get("category-" + i), cents: Math.round(Number(fields.get("amount-" + i)) * 100),
-      })),
+      budget: draft.budget.map((line, i) => {
+        const cents = Math.round(Number(fields.get("amount-" + i)) * 100);
+        return { title: fields.get("category-" + i), cents, origin: cents === line.cents ? line.origin : "User-given" };
+      }),
     });
     if (!result.success) {
       setError(result.error.issues[0].message);
@@ -80,6 +93,19 @@ export default function PlanView({ event, change }: { event: Event & { draft: Dr
       <strong>{checks.issues.length ? "Validation needs attention" : "Validation passed"}</strong>
       {checks.issues.length ? <ul>{checks.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p>No budget, stated capacity or schedule conflicts detected.</p>}
     </div>
+    <section className="plan-health" aria-label="Plan Health">
+      <h4>Plan Health</h4>
+      <div className="health-bars">{Object.entries(health).map(([label, score]) => <div key={label}>
+        <div className="row spread"><strong>{label}</strong><span>{score === null ? "Unknown" : score + "/100"}</span></div>
+        {score !== null && <meter min={0} max={100} value={score} aria-label={label}/>}
+      </div>)}</div>
+      <details><summary>How scores are calculated</summary><ul className="notes">
+        <li>Budget and Capacity measure how much of planned spending and attendance the stated limits cover.</li>
+        <li>Timeline measures the share of schedule blocks without overlaps.</li>
+        <li>Risk readiness measures checklist completion.</li>
+        <li>Resilience measures the share of three disruptions that stay within known capacity and budget and have no timing conflicts.</li>
+      </ul></details>
+    </section>
     {editing ? <form onSubmit={save} className="editplan">
       <h4>Edit schedule</h4>
       {draft.schedule.map((item, i) => <div className="editline" key={i}>
@@ -102,11 +128,45 @@ export default function PlanView({ event, change }: { event: Event & { draft: Dr
           </div>)}
         </div>
         <div><h4>Budget estimates</h4>
-          {draft.budget.map((item, i) => <div className="listrow" key={i}><span>{item.title}</span><strong>{format(item.cents)}</strong></div>)}
+          {draft.budget.map((item, i) => {
+            const range = estimateRange(item);
+            return <div className="listrow budget-line" key={i}>
+              <div><span>{item.title}</span><small>{item.origin ?? "Source not recorded"}</small></div>
+              <div><strong>{format(item.cents)}</strong>{range && <small>Illustrative range {format(range[0])}–{format(range[1])}</small>}</div>
+            </div>;
+          })}
         </div>
       </div>
       <button className="btn secondary" onClick={() => { edit(true); setError(""); }}>Edit schedule and budget</button>
     </>}
+    {!event.stale && !editing && <section className="vendor-briefs" aria-label="Vendor briefs">
+      <div className="row spread"><h4>Vendor briefs</h4>
+        <button className="btn secondary" aria-expanded={showVendors} onClick={() => {
+          setShowVendors(!showVendors);
+          setCopyStatus("");
+        }}>{showVendors ? "Hide vendor briefs" : "Generate vendor briefs"}</button>
+      </div>
+      {showVendors && <>
+        <p>Review the draft before sharing. WhatsApp lets you choose the recipient and send it.</p>
+        <div className="vendor-grid">{vendorBriefs(event).map(vendor => <article key={vendor.name}>
+          <h4>{vendor.name}</h4>
+          <textarea aria-label={vendor.name + " brief"} readOnly value={vendor.message} rows={9}/>
+          <div className="row">
+            <button className="quiet" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(vendor.message);
+                setCopyStatus(vendor.name + " brief copied.");
+              } catch {
+                setCopyStatus("Copy did not complete. Select and copy the message text.");
+              }
+            }}>Copy {vendor.name} brief</button>
+            <a className="quiet whatsapp-reminder" href={"https://wa.me/?text=" + encodeURIComponent(vendor.message)}
+              target="_blank" rel="noopener noreferrer">Share {vendor.name} brief on WhatsApp</a>
+          </div>
+        </article>)}</div>
+        {copyStatus && <p role="status">{copyStatus}</p>}
+      </>}
+    </section>}
     <div className="plan-grid lower">
       <div><h4>Checklist</h4>
         {event.tasks.length ? [...event.tasks].sort((a, b) => a.date.localeCompare(b.date)).map(task => <label className="check listrow" key={task.id}>

@@ -153,3 +153,15 @@ summary{cursor:pointer;font-weight:600}
 .budget-tier-grid>article{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;background:var(--light);padding:1rem}
 .budget-tier-grid ul{padding-left:1.1rem;margin:.4rem 0 .75rem}
 .budget-tier-grid .btn{margin-top:auto}
+.plan-health,.vendor-briefs{display:grid;gap:.8rem;margin:1rem 0;padding:1rem;border:1px solid var(--line)}
+.health-bars,.vendor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:.8rem}
+.health-bars>div{min-width:0;background:var(--sage);padding:.65rem}
+.health-bars meter{width:100%;accent-color:var(--olive)}
+.health-bars .row{gap:.25rem;font-size:.85rem}
+.health-comparison{margin:1rem 0}
+.health-comparison dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:.45rem}
+.health-comparison dl>div{padding:.45rem;background:var(--sage)}
+.health-comparison dd{margin:0;font-weight:600}
+.budget-line>div:last-child{text-align:right}
+.vendor-grid>article{display:grid;gap:.45rem;min-width:0}
+.vendor-grid textarea{width:100%;resize:vertical}

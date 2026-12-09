@@ -62,6 +62,10 @@ Compare the original plan against rain, a 20% budget cut, or a 25% increase in g
 
 When a draft exceeds the spending limit, select **Compare budget tiers**. Mastermind summarizes **Minimum viable**, **Balanced**, and **Stretch**, with estimated totals, trade-offs, and any remaining shortfall. Picking one runs the agents for that scope and validates the result against the original budget.
 
+### Plan Health, cost sources, and vendor briefs
+
+The studio shows Budget, Timeline, Capacity, Risk readiness, and Resilience. Break It recalculates these measures for the selected scenario. Budget lines show their recorded source, and estimates show an illustrative range. Select **Generate vendor briefs** to draft quote requests for a caterer, venue, or decorator, then copy or open them in WhatsApp. See [the score formulas and cost-source rules](ARCHITECTURE.md).
+
 ### Calendar and WhatsApp reminders
 
 The day agenda and checklist share the same task data. An unfinished task can open a WhatsApp message prefilled with the event, task, due date, and optional time. You select the recipient and send it manually.
