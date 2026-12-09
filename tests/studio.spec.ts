@@ -108,4 +108,19 @@ test("keeps a draft with an incomplete review visible and blocks finalization", 
   await page.reload();
   await studio.getByLabel("Saved events").selectOption("sample");
   await expect(studio.getByText(warning)).toBeVisible();
+  await page.route("**/api/plan", route => {
+    const { brief, draft } = route.request().postDataJSON();
+    expect(brief.name).toBe("The Garden Table");
+    expect(draft.schedule[0].title).toBe("Welcome");
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: [
+        { finding: { agent: "Devil’s Advocate", items: ["Confirm the venue price."] } },
+        { draft },
+      ].map(update => JSON.stringify(update)).join("\n") + "\n",
+    });
+  });
+  await studio.getByRole("button", { name: "Retry AI review" }).click();
+  await expect(studio.getByText(warning)).toHaveCount(0);
+  await expect(studio.getByRole("button", { name: "Finalize plan" })).toBeEnabled();
 });

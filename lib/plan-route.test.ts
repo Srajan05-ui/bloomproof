@@ -41,4 +41,19 @@ test("invalid Workhorse responses use a disclosed fallback and continue to live 
     ["Mastermind", "Workhorse fallback", "Devil’s Advocate"]);
   assert.ok(draftSchema.safeParse(updates.at(-1).draft).success);
   assert.ok(updates.every(update => !update.error));
+
+  attempts.length = 0;
+  const savedDraft = draftSchema.parse(updates.at(-1).draft);
+  const retry = await POST(new Request("http://localhost/api/plan", {
+    method: "POST",
+    body: JSON.stringify({ brief: {
+      name: "Garden wedding", type: "Wedding", date: "2027-05-15", time: "18:00",
+      guests: 80, budget: 160000, venue: "Garden", notes: "",
+      setting: "Mixed", capacity: 89, currency: "INR",
+    }, draft: savedDraft }),
+  }));
+  const retries = (await retry.text()).trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(attempts, ["Advocate openrouter.ai"]);
+  assert.deepEqual(retries.at(-1).draft, savedDraft);
+  assert.equal(retries.at(-1).warning, undefined);
 });

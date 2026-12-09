@@ -116,20 +116,23 @@ export default function Studio() {
     setStatus(reviewWarning ? "" : source === "AI" ? "AI review and validation complete." : "Local plan generated and saved.");
   }
 
-  async function generate(event: Event, live: boolean) {
+  async function generate(event: Event, live: boolean, retryReview = false) {
+    const priorReports = retryReview ? event.findings.filter(
+      finding => finding.agent === "Mastermind" || finding.agent === "Workhorse" || finding.agent === "Workhorse fallback",
+    ) : [];
     setError("");
-    setFindings([]);
+    setFindings(priorReports);
     if (!live) {
       finish(event, localDraft(event.brief), "Local", []);
       return;
     }
     setRunning(true);
-    setStatus("Starting the AI workflow…");
-    const notes: Event["findings"] = [];
+    setStatus(retryReview ? "Starting the AI review…" : "Starting the AI workflow…");
+    const notes = [...priorReports];
     try {
       const response = await fetch("/api/plan", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(event.brief), signal: AbortSignal.timeout(110000),
+        body: JSON.stringify(retryReview ? { brief: event.brief, draft: event.draft } : event.brief), signal: AbortSignal.timeout(110000),
       });
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => ({}));
@@ -225,7 +228,11 @@ export default function Studio() {
             {deletePending && <div role="alert" className="findings"><p>Delete this event, its plan, and its tasks from this browser?</p>
               <div className="row"><button className="btn" onClick={() => { persist(events.filter(event => event.id !== active.id)); open(); }}>Delete permanently</button><button className="quiet" onClick={() => setDeletePending(false)}>Keep event</button></div>
             </div>}
-            <div className="row"><button className="btn" onClick={() => generate(active, true)}>Generate with AI</button><button className="btn secondary" onClick={() => generate(active, false)}>Generate local plan</button></div>
+            <div className="row">
+              {active.reviewWarning && active.draft && !active.stale && <button className="btn" onClick={() => generate(active, true, true)}>Retry AI review</button>}
+              <button className={active.reviewWarning && !active.stale ? "btn secondary" : "btn"} onClick={() => generate(active, true)}>Generate with AI</button>
+              <button className="btn secondary" onClick={() => generate(active, false)}>Generate local plan</button>
+            </div>
             <div className="agent-progress" aria-live="polite">
               {agentNames.map(agent => {
                 const reports = running || error ? findings : active.findings;
