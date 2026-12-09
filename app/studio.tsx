@@ -228,10 +228,12 @@ export default function Studio() {
             <div className="row"><button className="btn" onClick={() => generate(active, true)}>Generate with AI</button><button className="btn secondary" onClick={() => generate(active, false)}>Generate local plan</button></div>
             <div className="agent-progress" aria-live="polite">
               {agentNames.map(agent => {
-                const complete = (running || error ? findings : active.findings).some(finding => finding.agent === agent);
+                const reports = running || error ? findings : active.findings;
+                const complete = reports.some(finding => finding.agent === agent);
+                const fallback = agent === "Workhorse" && reports.some(finding => finding.agent === "Workhorse fallback");
                 const working = running && status.startsWith(agent + " is") && !complete;
                 const incomplete = !running && !complete && agent === "Devil’s Advocate" && active.reviewWarning;
-                return <div key={agent}><strong>{agent}</strong><small>{complete ? "Complete" : working ? "In progress" : incomplete ? "Review incomplete" : "Waiting"}</small></div>;
+                return <div key={agent}><strong>{agent}</strong><small>{complete ? "Complete" : fallback ? "Local draft used" : working ? "In progress" : incomplete ? "Review incomplete" : "Waiting"}</small></div>;
               })}
             </div>
             <div aria-live="polite">
